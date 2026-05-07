@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Klondike Solitaire</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1a5c2a;
+    background-image: radial-gradient(ellipse at center, #1e6b30 0%, #0f3a19 100%);
+    font-family: 'Georgia', serif;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    user-select: none;
+  }
+  .game-nav { display: flex; gap: 8px; margin-bottom: 14px; }
+  .game-nav a { color: rgba(255,255,255,0.55); text-decoration: none; padding: 6px 18px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); letter-spacing: 1px; font-size: 0.88rem; transition: color .15s, background .15s; }
+  .game-nav a:hover  { color: #fff; background: rgba(255,255,255,0.1); }
+  .game-nav a.active { color: #ffd700; border-color: rgba(255,215,0,0.45); }
+
+  h1 { font-size: 2.2rem; letter-spacing: 4px; text-transform: uppercase; color: #ffd700; text-shadow: 0 0 20px rgba(255,215,0,0.4); margin-bottom: 8px; }
+
+  #table {
+    background: #1a6b2f;
+    border: 6px solid #8B6914;
+    border-radius: 40px;
+    box-shadow: inset 0 0 60px rgba(0,0,0,0.4), 0 8px 32px rgba(0,0,0,0.6);
+    width: min(900px, 98vw);
+    padding: 24px 28px 28px;
+    position: relative;
+  }
+
+  /* Controls bar */
+  #controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  #controls .stat { font-size: 0.78rem; color: rgba(255,255,255,0.55); letter-spacing: 1px; margin-right: auto; }
+  #controls .stat span { color: #ffd700; font-weight: bold; }
+  #controls button {
+    background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);
+    color: #fff; font-family: 'Georgia', serif; font-size: 0.8rem;
+    padding: 5px 12px; border-radius: 8px; cursor: pointer; letter-spacing: 0.5px;
+    transition: background .15s;
+  }
+  #controls button:hover { background: rgba(0,0,0,0.5); }
+  #controls button.active-draw { background: rgba(255,215,0,0.18); border-color: rgba(255,215,0,0.5); color: #ffd700; }
+  #auto-btn { display: none; background: rgba(255,215,0,0.18) !important; border-color: rgba(255,215,0,0.5) !important; color: #ffd700 !important; }
+
+  /* Top row: stock, waste, spacer, 4 foundations */
+  #top-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    align-items: flex-start;
+  }
+
+  /* Card slot (empty pile placeholder) */
+  .pile-slot {
+    width: 72px;
+    height: 104px;
+    border: 2px dashed rgba(255,255,255,0.2);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.12);
+    position: relative;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: border-color .15s;
+  }
+  .pile-slot:hover { border-color: rgba(255,255,255,0.35); }
+  .pile-slot .suit-hint {
+    position: absolute;
+    inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; color: rgba(255,255,255,0.15); pointer-events: none;
+  }
+  .pile-slot .redsuit { color: rgba(200,80,80,0.2); }
+
+  /* Spacer between waste and foundations */
+  .top-spacer { flex: 1; min-width: 10px; }
+
+  /* Waste area - can be wider to fan cards */
+  #waste-area { position: relative; width: 72px; flex-shrink: 0; cursor: pointer; }
+  #waste-area.draw3 { width: 104px; }
+
+  /* Tableau */
+  #tableau-row { display: flex; gap: 10px; align-items: flex-start; }
+  .tab-col {
+    width: 72px; position: relative; flex-shrink: 0; cursor: pointer;
+    min-height: 104px;
+  }
+
+  /* Cards */
+  .card {
+    width: 72px; height: 104px; background: #fff;
+    border-radius: 8px; box-shadow: 2px 3px 8px rgba(0,0,0,0.5);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 5px; position: absolute; flex-shrink: 0;
+    border: 1px solid #ccc; cursor: pointer;
+    transition: box-shadow .12s;
+  }
+  .card.rel { position: relative; }
+  .card .top-left     { font-size: 0.85rem; line-height: 1; }
+  .card .center       { font-size: 1.6rem; text-align: center; }
+  .card .bottom-right { font-size: 0.85rem; line-height: 1; text-align: right; transform: rotate(180deg); }
+  .card .rank      { font-weight: bold; display: block; }
+  .card .suit-sm   { display: block; font-size: 0.75rem; }
+  .card.red   { color: #cc0000; }
+  .card.black { color: #111; }
+  .card.facedown {
+    background: linear-gradient(135deg, #1a3a8f 25%, #0d1f5c 75%),
+      repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255,255,255,0.05) 4px, rgba(255,255,255,0.05) 8px);
+    border: 2px solid rgba(255,255,255,0.15);
+    cursor: default;
+  }
+  .card.selected {
+    box-shadow: 0 0 0 3px #ffd700, 2px 6px 14px rgba(0,0,0,0.6) !important;
+    z-index: 50 !important;
+  }
+  .card:not(.facedown):hover { box-shadow: 2px 6px 14px rgba(0,0,0,0.6); }
+
+  /* Stock */
+  #stock-card { position: absolute; top: 0; left: 0; }
+  #stock-empty { position: absolute; top: 0; left: 0; width: 72px; height: 104px; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: rgba(255,255,255,0.2); }
+
+  /* Message banner */
+  #banner { text-align: center; font-size: 1.1rem; font-weight: bold; min-height: 1.5rem; margin-top: 14px; letter-spacing: 1px; }
+  .ban-info { color: rgba(255,255,255,0.5); }
+  .ban-win  { color: #ffd700; font-size: 1.6rem; text-shadow: 0 0 20px rgba(255,215,0,0.5); }
+
+  /* Keyboard legend */
+  #kb-legend { text-align: center; font-size: 0.62rem; color: rgba(255,255,255,0.28); letter-spacing: 1px; margin-top: 8px; }
+
+  /* Win overlay */
+  #win-overlay {
+    display: none; position: absolute; inset: 0;
+    background: rgba(0,0,0,0.82); border-radius: 34px;
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px; z-index: 200;
+  }
+  #win-overlay.show { display: flex; }
+  #win-overlay h2 { font-size: 2.4rem; color: #ffd700; letter-spacing: 4px; text-shadow: 0 0 30px rgba(255,215,0,0.6); }
+  #win-overlay p  { color: #ccc; font-size: 1rem; }
+  #win-overlay button { padding: 10px 28px; background: #ffd700; color: #222; border: none; border-radius: 8px; font-size: 1rem; font-family: 'Georgia', serif; font-weight: bold; cursor: pointer; letter-spacing: 1px; box-shadow: 0 3px 8px rgba(0,0,0,0.4); }
+  #win-overlay button:hover { transform: translateY(-2px); box-shadow: 0 5px 14px rgba(0,0,0,0.5); }
+</style>
+</head>
+<body>
+
+<nav class="game-nav">
+  <a href="blackjack.html">♠ Blackjack</a>
+  <a href="klondike.html" class="active">♦ Klondike</a>
+</nav>
+
+<h1>Klondike</h1>
+
+<div id="table">
+  <div id="controls">
+    <div class="stat">Moves: <span id="moves-display">0</span> &nbsp;·&nbsp; Time: <span id="time-display">0:00</span></div>
+    <button id="draw1-btn" class="active-draw" onclick="setDraw(1)">Draw 1</button>
+    <button id="draw3-btn" onclick="setDraw(3)">Draw 3</button>
+    <button id="auto-btn" onclick="autoComplete()">Auto-Complete</button>
+    <button onclick="undo()">Undo (U)</button>
+    <button onclick="newGame()">New Game (R)</button>
+    <button onclick="toggleSound()" id="sound-btn">🔊</button>
+  </div>
+
+  <!-- Top row -->
+  <div id="top-row">
+    <!-- Stock -->
+    <div class="pile-slot" id="stock-slot" onclick="onStockClick()">
+      <div id="stock-card"></div>
+      <div id="stock-empty" style="display:none">↺</div>
+    </div>
+
+    <!-- Waste -->
+    <div id="waste-area" onclick="onWasteClick()"></div>
+
+    <div class="top-spacer"></div>
+
+    <!-- Foundations -->
+    <div class="pile-slot" id="found-slot-♠" onclick="onFoundationClick('♠')"><div class="suit-hint">♠</div></div>
+    <div class="pile-slot" id="found-slot-♥" onclick="onFoundationClick('♥')"><div class="suit-hint redsuit">♥</div></div>
+    <div class="pile-slot" id="found-slot-♦" onclick="onFoundationClick('♦')"><div class="suit-hint redsuit">♦</div></div>
+    <div class="pile-slot" id="found-slot-♣" onclick="onFoundationClick('♣')"><div class="suit-hint">♣</div></div>
+  </div>
+
+  <!-- Tableau -->
+  <div id="tableau-row">
+    <div class="tab-col" id="tab-0" onclick="onColClick(0)"></div>
+    <div class="tab-col" id="tab-1" onclick="onColClick(1)"></div>
+    <div class="tab-col" id="tab-2" onclick="onColClick(2)"></div>
+    <div class="tab-col" id="tab-3" onclick="onColClick(3)"></div>
+    <div class="tab-col" id="tab-4" onclick="onColClick(4)"></div>
+    <div class="tab-col" id="tab-5" onclick="onColClick(5)"></div>
+    <div class="tab-col" id="tab-6" onclick="onColClick(6)"></div>
+  </div>
+
+  <div id="banner" class="ban-info">Click a card to select, click destination to move. Double-click to auto-send to foundation.</div>
+
+  <div id="win-overlay">
+    <h2>YOU WIN!</h2>
+    <p id="win-stats"></p>
+    <button onclick="newGame()">Play Again</button>
+  </div>
+</div>
+
+<div id="kb-legend">Space Draw · U Undo · R New Game · Double-click Auto-move to Foundation</div>
+
+<script>
+// ── Sound ─────────────────────────────────────────────────────────────────────
+let audioCtx = null, soundOn = true;
+function toggleSound() { soundOn = !soundOn; document.getElementById('sound-btn').textContent = soundOn ? '🔊' : '🔇'; }
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state==='suspended') audioCtx.resume(); return audioCtx; }
+function tone(ctx,f,type,t,dur,vol) {
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+dur+.01);
+}
+function noise(ctx,t,dur,vol,hp) {
+  const len=Math.ceil(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=ctx.createBufferSource(); src.buffer=buf;
+  const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=hp;
+  const g=ctx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  src.connect(f); f.connect(g); g.connect(ctx.destination); src.start(t);
+}
+function playPlace()  { if(!soundOn) return; try { const ctx=getCtx(),t=ctx.currentTime; noise(ctx,t,.07,.25,900); tone(ctx,700,'sine',t,.06,.07); } catch(e){} }
+function playDraw()   { if(!soundOn) return; try { const ctx=getCtx(),t=ctx.currentTime; noise(ctx,t,.09,.18,600); } catch(e){} }
+function playFound()  { if(!soundOn) return; try { const ctx=getCtx(),t=ctx.currentTime; tone(ctx,880,'sine',t,.2,.15); tone(ctx,1108,'sine',t+.1,.2,.12); } catch(e){} }
+function playWin()    { if(!soundOn) return; try { const ctx=getCtx(),t=ctx.currentTime; [[523,0],[659,.08],[784,.16],[1047,.24],[1318,.34]].forEach(([f,d])=>tone(ctx,f,'sine',t+d,.5,.2)); } catch(e){} }
+function playFlip()   { if(!soundOn) return; try { const ctx=getCtx(),t=ctx.currentTime; noise(ctx,t,.05,.15,1200); } catch(e){} }
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+const SUITS      = ['♠','♥','♦','♣'];
+const RANKS_REAL = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const RANK_VAL   = {'A':1,'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,'J':11,'Q':12,'K':13};
+const RED_SUITS  = new Set(['♥','♦']);
+const FD_OFFSET  = 18; // face-down vertical offset
+const FU_OFFSET  = 28; // face-up vertical offset
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let stock = [], waste = [];
+let foundations = { '♠':[], '♥':[], '♦':[], '♣':[] };
+let tableau = [[],[],[],[],[],[],[]];
+let selected = null; // { source:'waste'|'tableau'|'foundation', fromCol, fromIdx, fromSuit, cards:[] }
+let history = [];
+let moves = 0, drawCount = 1, gameWon = false;
+let timerInterval = null, elapsedSeconds = 0, timerStarted = false;
+
+// ── Deck ──────────────────────────────────────────────────────────────────────
+function buildDeck() {
+  const d = [];
+  for (const suit of SUITS) for (const rank of RANKS_REAL) d.push({ suit, rank, faceUp: false });
+  return d;
+}
+function shuffle(d) { for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]];} }
+
+// ── Game Init ─────────────────────────────────────────────────────────────────
+function newGame() {
+  clearInterval(timerInterval);
+  elapsedSeconds = 0; moves = 0; timerStarted = false; gameWon = false;
+  history = []; selected = null;
+  foundations = { '♠':[], '♥':[], '♦':[], '♣':[] };
+  tableau = [[],[],[],[],[],[],[]];
+  document.getElementById('win-overlay').classList.remove('show');
+
+  const deck = buildDeck(); shuffle(deck);
+  for (let col = 0; col < 7; col++) {
+    for (let row = 0; row <= col; row++) {
+      const card = deck.pop();
+      card.faceUp = (row === col);
+      tableau[col].push(card);
+    }
+  }
+  stock = deck; waste = [];
+
+  updateTimerDisplay(); updateMoveDisplay();
+  document.getElementById('banner').textContent = 'Click a card to select, click destination to move. Double-click to auto-send to foundation.';
+  document.getElementById('banner').className = 'ban-info';
+  document.getElementById('auto-btn').style.display = 'none';
+  renderAll();
+}
+
+function setDraw(n) {
+  drawCount = n;
+  document.getElementById('draw1-btn').classList.toggle('active-draw', n===1);
+  document.getElementById('draw3-btn').classList.toggle('active-draw', n===3);
+  document.getElementById('waste-area').classList.toggle('draw3', n===3);
+  newGame();
+}
+
+// ── Timer ─────────────────────────────────────────────────────────────────────
+function startTimer() {
+  if (timerStarted) return;
+  timerStarted = true;
+  timerInterval = setInterval(() => { elapsedSeconds++; updateTimerDisplay(); }, 1000);
+}
+function updateTimerDisplay() {
+  const m = Math.floor(elapsedSeconds/60), s = elapsedSeconds%60;
+  document.getElementById('time-display').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+}
+function updateMoveDisplay() { document.getElementById('moves-display').textContent = moves; }
+
+// ── History ───────────────────────────────────────────────────────────────────
+function pushHistory() {
+  if (history.length > 30) history.shift();
+  history.push({
+    stock: stock.map(c=>({...c})),
+    waste: waste.map(c=>({...c})),
+    foundations: { '♠':[...foundations['♠'].map(c=>({...c}))], '♥':[...foundations['♥'].map(c=>({...c}))], '♦':[...foundations['♦'].map(c=>({...c}))], '♣':[...foundations['♣'].map(c=>({...c}))] },
+    tableau: tableau.map(col=>col.map(c=>({...c}))),
+    moves,
+  });
+}
+function undo() {
+  if (!history.length) return;
+  const prev = history.pop();
+  stock = prev.stock; waste = prev.waste;
+  foundations = prev.foundations; tableau = prev.tableau;
+  moves = prev.moves; selected = null;
+  updateMoveDisplay(); renderAll(); checkAutoComplete();
+}
+
+// ── Card helpers ──────────────────────────────────────────────────────────────
+function isRed(card) { return RED_SUITS.has(card.suit); }
+function rankVal(r)  { return RANK_VAL[r]; }
+
+function canStackOnTableau(card, onCard) {
+  if (!onCard) return card.rank === 'K'; // empty column
+  return isRed(card) !== isRed(onCard) && rankVal(card.rank) === rankVal(onCard.rank) - 1;
+}
+function canStackOnFoundation(card, suit) {
+  if (card.suit !== suit) return false;
+  const f = foundations[suit];
+  if (f.length === 0) return card.rank === 'A';
+  return rankVal(card.rank) === rankVal(f[f.length-1].rank) + 1;
+}
+function topOf(col) { return tableau[col].length ? tableau[col][tableau[col].length-1] : null; }
+function foundationTop(suit) { const f=foundations[suit]; return f.length ? f[f.length-1] : null; }
+
+// ── Selection management ──────────────────────────────────────────────────────
+function selectWaste() {
+  if (!waste.length) return;
+  selected = { source:'waste', cards:[waste[waste.length-1]] };
+  renderAll();
+}
+function selectTableauCard(col, idx) {
+  const cards = tableau[col].slice(idx);
+  selected = { source:'tableau', fromCol:col, fromIdx:idx, cards };
+  renderAll();
+}
+function selectFoundationCard(suit) {
+  if (!foundations[suit].length) return;
+  selected = { source:'foundation', fromSuit:suit, cards:[foundationTop(suit)] };
+  renderAll();
+}
+function deselect() { selected = null; renderAll(); }
+
+// ── Move execution ────────────────────────────────────────────────────────────
+function removeFromSource() {
+  const { source, fromCol, fromIdx, fromSuit } = selected;
+  if (source === 'waste') {
+    waste.pop();
+  } else if (source === 'tableau') {
+    tableau[fromCol].splice(fromIdx);
+    const col = tableau[fromCol];
+    if (col.length && !col[col.length-1].faceUp) { col[col.length-1].faceUp = true; playFlip(); }
+  } else if (source === 'foundation') {
+    foundations[fromSuit].pop();
+  }
+}
+
+function moveToTableauCol(col) {
+  const topCard = topOf(col);
+  if (!canStackOnTableau(selected.cards[0], topCard)) return false;
+  pushHistory(); startTimer();
+  removeFromSource();
+  tableau[col].push(...selected.cards);
+  selected = null; moves++; updateMoveDisplay(); playPlace();
+  renderAll(); checkAutoComplete(); return true;
+}
+
+function moveToFoundationSuit(suit) {
+  if (selected.cards.length !== 1) return false;
+  if (!canStackOnFoundation(selected.cards[0], suit)) return false;
+  pushHistory(); startTimer();
+  removeFromSource();
+  foundations[suit].push(selected.cards[0]);
+  selected = null; moves++; updateMoveDisplay(); playFound();
+  renderAll(); checkWin(); checkAutoComplete(); return true;
+}
+
+function autoMoveToFoundation(card) {
+  for (const suit of SUITS) {
+    if (canStackOnFoundation(card, suit)) return suit;
+  }
+  return null;
+}
+
+// ── Stock & Waste ─────────────────────────────────────────────────────────────
+function onStockClick() {
+  if (selected) { deselect(); return; }
+  if (stock.length === 0) {
+    if (waste.length === 0) return;
+    pushHistory(); startTimer();
+    stock = waste.reverse().map(c=>({...c, faceUp:false})); waste = [];
+    moves++; updateMoveDisplay(); playDraw(); renderAll(); return;
+  }
+  pushHistory(); startTimer();
+  const toDraw = Math.min(drawCount, stock.length);
+  for (let i=0; i<toDraw; i++) { const c=stock.pop(); c.faceUp=true; waste.push(c); }
+  moves++; updateMoveDisplay(); playDraw(); renderAll();
+}
+
+function onWasteClick() {
+  if (!waste.length) return;
+  if (selected) {
+    if (selected.source === 'waste') { deselect(); return; }
+    deselect(); return; // clicking waste clears other selection
+  }
+  selectWaste();
+}
+
+// ── Tableau clicks ────────────────────────────────────────────────────────────
+function onColClick(col) {
+  // Only fires when clicking the column background (cards stopPropagation)
+  if (!selected) return;
+  moveToTableauCol(col);
+}
+
+function onTableauCardClick(col, idx) {
+  const card = tableau[col][idx];
+  if (!card.faceUp) return;
+
+  if (selected) {
+    // Try to move selected onto this column
+    if (selected.source === 'tableau' && selected.fromCol === col && selected.fromIdx === idx) {
+      deselect(); return;
+    }
+    if (!moveToTableauCol(col)) {
+      // Can't place here — reselect this card instead
+      selectTableauCard(col, idx);
+    }
+  } else {
+    selectTableauCard(col, idx);
+  }
+}
+
+function onTableauCardDblClick(col, idx) {
+  const card = tableau[col][idx];
+  if (!card.faceUp || idx !== tableau[col].length - 1) return;
+  const suit = autoMoveToFoundation(card);
+  if (!suit) return;
+  selected = { source:'tableau', fromCol:col, fromIdx:idx, cards:[card] };
+  moveToFoundationSuit(suit);
+}
+
+// ── Foundation clicks ─────────────────────────────────────────────────────────
+function onFoundationClick(suit) {
+  if (selected) {
+    if (selected.source==='foundation' && selected.fromSuit===suit) { deselect(); return; }
+    if (!moveToFoundationSuit(suit)) deselect();
+    return;
+  }
+  selectFoundationCard(suit);
+}
+
+// ── Auto complete ─────────────────────────────────────────────────────────────
+function checkAutoComplete() {
+  // Show button when no face-down cards remain anywhere
+  const hasFaceDown = tableau.some(col => col.some(c => !c.faceUp)) || stock.length > 0;
+  document.getElementById('auto-btn').style.display = hasFaceDown ? 'none' : '';
+}
+
+function autoComplete() {
+  if (gameWon) return;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    // Try waste
+    if (waste.length) {
+      const card = waste[waste.length-1];
+      const suit = autoMoveToFoundation(card);
+      if (suit) { selected={source:'waste',cards:[card]}; moveToFoundationSuit(suit); moved=true; continue; }
+    }
+    // Try tableau tops
+    for (let col=0; col<7; col++) {
+      const t = topOf(col);
+      if (!t || !t.faceUp) continue;
+      const suit = autoMoveToFoundation(t);
+      if (suit) {
+        const idx = tableau[col].length-1;
+        selected={source:'tableau',fromCol:col,fromIdx:idx,cards:[t]};
+        moveToFoundationSuit(suit);
+        moved=true; break;
+      }
+    }
+  }
+}
+
+// ── Win check ─────────────────────────────────────────────────────────────────
+function checkWin() {
+  const won = SUITS.every(s => foundations[s].length === 13);
+  if (!won) return;
+  gameWon = true;
+  clearInterval(timerInterval);
+  playWin();
+  const m = Math.floor(elapsedSeconds/60), s = elapsedSeconds%60;
+  document.getElementById('win-stats').textContent = `${moves} moves · ${m}:${s.toString().padStart(2,'0')}`;
+  setTimeout(() => document.getElementById('win-overlay').classList.add('show'), 600);
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderAll() {
+  renderStock();
+  renderWaste();
+  renderFoundations();
+  renderTableau();
+}
+
+function renderStock() {
+  const cardEl = document.getElementById('stock-card');
+  const emptyEl = document.getElementById('stock-empty');
+  cardEl.innerHTML = '';
+  if (stock.length > 0) {
+    emptyEl.style.display = 'none';
+    const c = makeCardFacedown();
+    c.style.position = 'absolute'; c.style.top='0'; c.style.left='0'; c.style.cursor='pointer';
+    cardEl.appendChild(c);
+  } else {
+    emptyEl.style.display = waste.length ? 'flex' : 'none';
+    if (!waste.length) {
+      emptyEl.style.display = 'none';
+      // Show faint empty slot — the pile-slot border handles that
+    }
+  }
+}
+
+function renderWaste() {
+  const area = document.getElementById('waste-area');
+  area.innerHTML = '';
+  if (!waste.length) return;
+
+  if (drawCount === 1) {
+    const card = makeCardFaceUp(waste[waste.length-1]);
+    card.style.position = 'absolute'; card.style.top='0'; card.style.left='0';
+    card.classList.toggle('selected', !!(selected && selected.source==='waste'));
+    area.appendChild(card);
+    area.style.height = '104px';
+  } else {
+    // Show up to 3 fanned cards
+    const visible = waste.slice(-3);
+    visible.forEach((wcard, vi) => {
+      const isTop = vi === visible.length - 1;
+      const card = makeCardFaceUp(wcard);
+      card.style.position = 'absolute';
+      card.style.top = '0';
+      card.style.left = (vi * 16) + 'px';
+      card.style.zIndex = vi + 1;
+      if (isTop) card.classList.toggle('selected', !!(selected && selected.source==='waste'));
+      area.appendChild(card);
+    });
+    area.style.height = '104px';
+    area.style.width = (72 + (visible.length-1)*16) + 'px';
+  }
+}
+
+function renderFoundations() {
+  for (const suit of SUITS) {
+    const slot = document.getElementById(`found-slot-${suit}`);
+    // Clear old card (keep suit-hint)
+    [...slot.children].filter(c => c.classList.contains('card')).forEach(c => c.remove());
+    const f = foundations[suit];
+    if (!f.length) continue;
+    const card = makeCardFaceUp(f[f.length-1]);
+    card.style.position = 'absolute'; card.style.top='0'; card.style.left='0';
+    card.classList.toggle('selected', !!(selected && selected.source==='foundation' && selected.fromSuit===suit));
+    slot.appendChild(card);
+  }
+}
+
+function renderTableau() {
+  for (let col=0; col<7; col++) {
+    const colEl = document.getElementById(`tab-${col}`);
+    colEl.innerHTML = '';
+    const cards = tableau[col];
+    if (!cards.length) { colEl.style.height='104px'; continue; }
+
+    let totalOffset = 0;
+    cards.forEach((card, idx) => {
+      const y = totalOffset;
+      if (idx < cards.length-1) totalOffset += card.faceUp ? FU_OFFSET : FD_OFFSET;
+
+      const isSelected = selected && selected.source==='tableau' && selected.fromCol===col && idx>=selected.fromIdx;
+      let el;
+      if (card.faceUp) {
+        el = makeCardFaceUp(card);
+        if (isSelected) el.classList.add('selected');
+        const capturedIdx = idx;
+        el.addEventListener('click', e => { e.stopPropagation(); onTableauCardClick(col, capturedIdx); });
+        el.addEventListener('dblclick', e => { e.stopPropagation(); onTableauCardDblClick(col, capturedIdx); });
+      } else {
+        el = makeCardFacedown();
+      }
+      el.style.top = y + 'px';
+      el.style.zIndex = idx + 1;
+      colEl.appendChild(el);
+    });
+    colEl.style.height = (totalOffset + 104) + 'px';
+  }
+}
+
+// ── Card element factories ────────────────────────────────────────────────────
+function makeCardFaceUp({ suit, rank }) {
+  const el = document.createElement('div');
+  el.className = 'card ' + (RED_SUITS.has(suit) ? 'red' : 'black');
+  el.innerHTML = `<div class="top-left"><span class="rank">${rank}</span><span class="suit-sm">${suit}</span></div><div class="center">${suit}</div><div class="bottom-right"><span class="rank">${rank}</span><span class="suit-sm">${suit}</span></div>`;
+  return el;
+}
+function makeCardFacedown() {
+  const el = document.createElement('div');
+  el.className = 'card facedown';
+  return el;
+}
+
+// ── Keyboard shortcuts ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  switch (e.key.toLowerCase()) {
+    case 'u':     undo();    break;
+    case 'r':     newGame(); break;
+    case ' ':     e.preventDefault(); onStockClick(); break;
+    case 'escape': deselect(); break;
+  }
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
